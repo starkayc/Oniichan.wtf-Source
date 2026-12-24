@@ -33,7 +33,7 @@
 }
 
 /* =============================================
-   BODY — ambient gradient background
+   BODY
    ============================================= */
 /* Flat canvas: no decorative gradients; surface steps carry the rhythm. */
 body {
@@ -41,7 +41,7 @@ body {
 }
 
 /* =============================================
-   NAVBAR — sticky glassmorphism
+   NAVBAR
    ============================================= */
 /* Elevation under the border, shown only while content scrolls beneath it. The
    bottom-most bar owns the fade, so both bars share this rule. */
@@ -65,256 +65,445 @@ body {
   z-index: 50;
   /* No min-height: app.js measures the real height into --h-nav. */
   /* Clears the iOS status-bar cutout in standalone mode. */
-  padding-top: calc(1rem + env(safe-area-inset-top, 0px));
-  padding-bottom: 1rem;
-  /* Chrome sits above the content, so it runs lighter and near-opaque. */
-  /* Slightly translucent so the blur has something to work with. */
-  background: var(--c-chrome);
-  background: color-mix(in srgb, var(--c-chrome) 92%, transparent);
-  /* The bar needs an edge of its own: the single chrome-to-content boundary,
-     since .page-nav sits inside the content. */
+  padding-top: env(safe-area-inset-top, 0px);
+  background: var(--c-bg);
+  background: color-mix(in srgb, var(--c-bg) 86%, transparent);
   border-bottom: 1px solid var(--c-border);
   backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
-
-  a {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3em;
-    padding: 0.15rem 0.55rem;
-    color: var(--c-muted);
-    border-radius: var(--r-pill);
-    /* Text over the blurred material needs a little more weight and tracking to
-       stay legible as content moves behind the bar. */
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    white-space: nowrap;
-    transition:
-      color var(--t-fast),
-      border-color var(--t-fast);
-
-    /* Pointer-only: on touch, iOS applies :hover on tap and leaves it stuck. */
-    @media (hover: hover) and (pointer: fine) {
-      /* The logo is a link, but it is not a button: no hover tint. Its press state
-         is the whole affordance. */
-      &:not(.site-brand):hover {
-        color: var(--c-ink);
-        background: var(--pill-hover);
-      }
-    }
-
-    /* Current page. `background` is deliberately not transitioned: a background
-       mid-transition has partial alpha and samples what is behind the bar. */
-    &[aria-current="page"] {
-      color: var(--c-accent);
-      background: var(--pill-current);
-      box-shadow: var(--pill-ring);
-    }
-
-    /* Touch feedback, since the platform tap highlight is off site-wide. Declared
-       after the current-page rule so pressing the current pill responds too. */
-    &:active {
-      color: var(--c-ink);
-      background: var(--pill-press);
-      transition-duration: 0.1s;
-    }
-
-    /* Invisible hit padding: 47px on a phone, 49px desktop, bar height unchanged.
-       Vertical only — the pills sit in a row, so growing them sideways would make
-       their targets overlap. */
-    &::before {
-      content: "";
-      position: absolute;
-      inset: -0.75rem 0;
-      /* Pseudo-elements are not matched by `*`, and this property is not reliably
-         inherited on iOS, so the hit area declares it too. */
-      -webkit-tap-highlight-color: transparent;
-    }
-  }
+  /* Held still while the page under it cross-fades. */
+  view-transition-name: site-nav;
 
   & > .container {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 3.5rem;
   }
 
-  /* The brand is a link home, but not a nav pill: same hit box, no capsule. */
-  .site-brand {
-    padding: 0;
-    border: 0;
-    border-radius: var(--r-sm);
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px; /* touch target */
+    color: var(--c-muted);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    white-space: nowrap;
+    border-radius: var(--r-pill);
+    transition: color var(--t-fast);
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--c-ink);
+      }
+    }
 
     &:active {
-      background: none;
-      opacity: 0.7;
+      color: var(--c-ink);
+      transform: scale(0.96);
     }
   }
 
   img {
-    /* The 32px logo, sized here rather than in the markup. */
     width: 2rem;
     height: 2rem;
     flex-shrink: 0;
-    /* No drag ghost when the logo is dragged. */
+    /* 16px pixel art at exactly 2x. */
+    image-rendering: pixelated;
     -webkit-user-drag: none;
     user-select: none;
+  }
+
+  .site-brand {
+    gap: 0.65rem;
+    margin-right: auto;
+    color: var(--c-ink);
+    font-family: var(--font-display);
+    font-size: 1.125rem;
   }
 }
 
 .nav-links {
   display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.1rem 0.5rem;
-  font-size: 0.875rem;
-  /* The 20px line box the pills' 44px height was measured with. */
-  line-height: 1.25rem;
+
+  a {
+    padding: 0 0.7rem;
+  }
+
+  a[aria-current="page"] {
+    color: var(--c-on-accent);
+    background: var(--c-accent);
+    /* The same name on every page: the pill slides from one link to the next. */
+    view-transition-name: nav-current;
+  }
+}
+
+.nav-source {
+  gap: 0.5rem;
+  padding: 0 0.6rem;
+
+  .icon {
+    font-size: 1.25rem;
+  }
+
+  @media (max-width: 1079.98px) {
+    span {
+      /* Read out, not seen, and too small to widen the page. */
+      position: absolute;
+      width: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
 }
 
 @media (max-width: 480px) {
-  .site-nav {
-    /* Horizontal padding lives on the inner container, so nav and section gutters
-       match; the safe-area inset has to be re-stated because padding is a shorthand. */
-    padding-top: calc(0.625rem + env(safe-area-inset-top, 0px));
-    padding-bottom: 0.625rem;
+  .site-brand span {
+    display: none;
+  }
+}
 
-    a {
-      /* Tighter than the desktop pill: at 360px the logo plus four labelled links
-         is within ~25px of wrapping onto a second row. */
-      padding: 0.125rem 0.25rem;
-      font-size: 0.8125rem;
+/* With room to spare the bar lets go of the edges and floats. */
+@media (min-width: 1080px) {
+  .site-nav {
+    padding: calc(0.875rem + env(safe-area-inset-top, 0px)) 1rem 0;
+    background: none;
+    border: 0;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    /* The strip beside the capsule is not the bar. */
+    pointer-events: none;
+
+    &::after {
+      content: none;
+    }
+
+    /* Text scrolling past fades out before it can show in the gap above the bar. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 45%;
+      z-index: -1;
+      background: linear-gradient(var(--c-bg) 45%, transparent);
+    }
+
+    & > .container {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      max-width: 72rem;
+      padding: 0.375rem 0.5rem 0.375rem 0.9rem;
+      background: color-mix(in srgb, var(--c-chrome) 80%, transparent);
+      border: 1px solid var(--c-border);
+      border-radius: var(--r-pill);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
+      pointer-events: auto;
+    }
+
+    .site-brand {
+      justify-self: start;
     }
   }
 
   .nav-links {
-    gap: 0.1rem 0.25rem;
+    gap: 0.25rem;
+
+    a {
+      padding: 0 1.15rem;
+    }
+  }
+
+  .nav-source {
+    justify-self: end;
+    padding: 0 0.9rem;
   }
 }
 
-/* At 320px a wrapped nav pushes the in-page nav out of position; icons go. */
-@media (max-width: 360px) {
-  .site-nav .icon {
-    display: none;
+/* =============================================
+   PAGE HEADS
+   ============================================= */
+.intro,
+.page-head {
+  h1 {
+    font-size: clamp(2rem, 1.4rem + 2.6vw, 3.25rem);
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+  }
+
+  p {
+    max-width: 34rem;
+    margin-top: 0.9rem;
+    color: var(--c-muted);
+  }
+}
+
+.page-head {
+  margin-bottom: 2.5rem;
+}
+
+.intro {
+  padding-block: clamp(2.25rem, 6vw, 4rem) clamp(0.75rem, 2vw, 1.5rem);
+}
+
+/* =============================================
+   THE CONTROLLER
+   ============================================= */
+/* One drawing, reused through <use>. A held button is lit by the two-word list in
+   `data-hold`; custom properties are what reach inside the reference. */
+.deck-source {
+  position: absolute;
+}
+
+.deck {
+  display: block;
+  width: 100%;
+  height: auto;
+
+  &[data-hold~="start"] {
+    --start: var(--c-accent);
+  }
+
+  &[data-hold~="a"] {
+    --bt-a: var(--c-accent);
+  }
+
+  &[data-hold~="b"] {
+    --bt-b: var(--c-accent);
+  }
+
+  &[data-hold~="c"] {
+    --bt-c: var(--c-accent);
+  }
+
+  &[data-hold~="l"] {
+    --fx-l: var(--c-accent);
+  }
+
+  &[data-hold~="r"] {
+    --fx-r: var(--c-accent);
+  }
+}
+
+.case {
+  fill: var(--c-surface);
+  stroke: var(--c-border);
+  stroke-width: 2;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--c-border);
+  stroke-width: 2;
+}
+
+.knob,
+.key {
+  fill: var(--key, var(--pill-press));
+}
+
+.start {
+  --key: var(--start, var(--pill-press));
+}
+
+.bt-a {
+  --key: var(--bt-a, var(--pill-press));
+}
+
+.bt-b {
+  --key: var(--bt-b, var(--pill-press));
+}
+
+.bt-c {
+  --key: var(--bt-c, var(--pill-press));
+}
+
+.fx-l {
+  --key: var(--fx-l, var(--pill-press));
+}
+
+.fx-r {
+  --key: var(--fx-r, var(--pill-press));
+}
+
+/* =============================================
+   MODES AND GAME SETUP
+   ============================================= */
+.modes > li {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 0.75rem 1.25rem;
+  align-items: center;
+  padding-block: 1.5rem;
+  border-top: 1px solid var(--c-divider);
+
+  h3 + p {
+    margin-top: 0.2rem;
+  }
+}
+
+.hold {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--c-faint);
+}
+
+kbd {
+  padding: 0.3rem 0.65rem;
+  color: var(--c-ink);
+  font: 600 0.8125rem/1.2 var(--font-sans);
+  white-space: nowrap;
+  background: var(--c-chrome);
+  border-radius: var(--r-sm);
+}
+
+.game {
+  padding-block: 1.75rem;
+  border-top: 1px solid var(--c-divider);
+
+  h3 {
+    margin-bottom: 1rem;
+  }
+
+  ol ::marker {
+    color: var(--c-faint);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (min-width: 768px) {
+  .modes > li {
+    grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+    column-gap: 2rem;
+  }
+
+  .hold {
+    grid-column: 3;
+  }
+
+  .game {
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr);
+    column-gap: 2rem;
+
+    h3 {
+      margin: 0;
+    }
   }
 }
 
 /* =============================================
    CARD GRIDS
    ============================================= */
-/* Three pages, three column schedules. Each keeps the breakpoints it was tuned at. */
 .card-grid {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.5rem;
+  gap: 1.25rem;
 }
 
 @media (min-width: 640px) {
-  .card-grid--4,
-  .card-grid--5 {
+  .card-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* The current game across the top, the six before it, then the two bundles. */
+.card--latest {
+  grid-column: 1 / -1;
 }
 
 @media (min-width: 768px) {
-  .card-grid--pair {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .card.card--latest {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
 
-  .card-grid--5 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    .media-frame--boxart {
+      aspect-ratio: 2.1;
+    }
+
+    .card-body {
+      align-content: center;
+      padding: 2rem;
+
+      & > h2 {
+        font-size: clamp(1.625rem, 1.1rem + 1.6vw, 2.25rem);
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+      }
+    }
   }
 }
 
-@media (min-width: 1024px) {
-  .card-grid--4 {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
+@media (min-width: 1000px) {
+  .card-grid--songs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
 
-@media (min-width: 1280px) {
-  .card-grid--5 {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    & > .card--pack {
+      grid-column: span 2;
+    }
+
+    & > .card--half {
+      grid-column: span 3;
+
+      .media-frame--boxart {
+        aspect-ratio: 3.2;
+      }
+    }
+
+    & > .card--latest {
+      grid-column: 1 / -1;
+    }
   }
 }
 
 /* =============================================
    CARDS (skins + songs media tiles)
    ============================================= */
+/* A surface, a picture and one row of actions. Not interactive as a whole. */
 .card {
   display: flex;
   flex-direction: column;
-  /* Clips the media band to the card's own corners. */
   overflow: hidden;
   background: var(--c-surface);
-  border: 1px solid var(--c-border);
   border-radius: var(--r-lg);
-  /* Elevation is the surface step, never a shadow, and a card is not interactive. */
+}
 
-  /* One centred axis: the media band, title, meta line and button labels all
-     line up. Left-aligned titles read as detached from the centred media. */
-  & > .card-body > h2,
-  & > .card-body > p {
-    text-align: center;
+.card-body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: space-between;
+  gap: 0 0.25rem;
+  padding: 1.1rem 1.25rem 1.25rem;
+
+  & > h2,
+  & > p {
+    flex-basis: 100%;
   }
 
-  /* The size lives here rather than in a loose `.card h2`, which loses the tie to
-     `.section > h2`. It is the Title role's own token, shared with `.section h3`: a
-     pack's name has to outrank the button under it, not sit under the body copy. */
-  & > .card-body > h2 {
-    /* A one-line title leaves the rest of the row's height under it as a slab — 41px
-       against the 16px a two-line title gets, which reads as a hole with the title
-       pinned to the top. The spare height splits between here and the action's own
-       `margin-top: auto`, so a short title carries an even margin and every title in
-       the row lands at the same optical height. The action still ends up flush with
-       the bottom of every card. */
-    margin-top: auto;
-    margin-bottom: 0.4rem;
+  & > h2 {
     font-size: var(--text-title);
-    letter-spacing: 0;
-    /* The Title tier's leading: at 1.55 a card title reads looser than the button
-       label beneath it rather than tighter. */
     line-height: 1.35;
+    letter-spacing: 0;
   }
 
-  /* The meta line under a title is a caption, not body copy: 0.8125rem restores the
-     step the Title tier above it is supposed to have. */
-  & > .card-body > p {
-    font-size: 0.8125rem;
+  & > p {
+    margin-top: 0.15rem;
+    font-size: 0.875rem;
   }
 
-  & > .card-body > p + .btn {
-    margin-top: 1.5rem;
+  & > .btn {
+    margin-top: 1rem;
+    margin-right: 0.5rem;
   }
+}
 
-  /* Ratio-driven media band; the body takes the remaining height. */
-  & > .media-frame {
-    flex: none;
-    border-bottom: 1px solid var(--c-border);
-  }
-
-  & > .card-body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    padding: 1.125rem 1.25rem 1.25rem;
-  }
-
-  /* Pin the action row to the bottom so buttons line up across cards, and let the
-     button take the card's width: the label is the whole control. */
-  & > .card-body > .btn {
-    width: 100%;
-    margin-top: auto;
-  }
-
-  /* Because the action is pinned, a wrapped title's last line lands wherever the
-     tallest card in the row leaves it: 6px under a 19px title reads as an accident
-     rather than a group. `:has()` keeps this to the cards with no meta line — a card
-     with one already gets its air from `p + .btn` above. */
-  & > .card-body > h2:has(+ .btn) {
-    margin-bottom: 1rem;
-  }
+/* The mirrors sit beside the main download, at the weight of a second choice. */
+.card-mirrors {
+  display: flex;
+  margin-top: 1rem;
 }
 
 .media-frame {
@@ -327,15 +516,107 @@ body {
   overflow: hidden;
   background: var(--c-media);
 
-  /* Box art is wider than a clip. */
   &.media-frame--boxart {
-    aspect-ratio: 2.4;
+    aspect-ratio: 2.2;
+    padding: 1.1rem;
   }
 
   img {
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
+  }
+}
+
+/* A pack wears its own game's colour (`--tint`, taken from the logo): the lane from the
+   game runs up to the logo, and the surface below picks up a trace of it. */
+.card--pack {
+  background: color-mix(in srgb, var(--tint) 7%, var(--c-surface));
+
+  .media-frame {
+    background: linear-gradient(
+      to top,
+      color-mix(in srgb, var(--tint) 26%, var(--c-media)),
+      var(--c-media) 85%
+    );
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, var(--tint), transparent 92%);
+      opacity: 0.4;
+      -webkit-mask: var(--lane) center bottom / cover no-repeat;
+      mask: var(--lane) center bottom / cover no-repeat;
+      transition: opacity var(--t-base);
+
+      --lane: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 440 200' preserveAspectRatio='xMidYMax slice'%3E%3Cpath d='M190 0 20 200h34L196 0zM250 0l170 200h-34L244 0z'/%3E%3Cpath d='M202 0 88 200M211 0l-57 200M220 0v200M229 0l57 200M238 0l114 200M176 30h88M152 62h136M120 104h200M76 160h288' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E");
+    }
+  }
+
+  img {
+    position: relative;
+    transition: transform var(--t-settle);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      .media-frame::before {
+        opacity: 0.8;
+      }
+
+      img {
+        transform: scale(1.05);
+      }
+    }
+  }
+}
+
+/* The preview lights the card it sits in. */
+.card--skin {
+  position: relative;
+  isolation: isolate;
+
+  .card-glow {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: -1;
+    width: 100%;
+    max-width: none;
+    height: 70%;
+    object-fit: cover;
+    object-position: bottom;
+    filter: blur(36px) saturate(1.5) brightness(0.62);
+    transform: scale(1.3);
+  }
+
+  .card-body {
+    flex-wrap: nowrap;
+    align-content: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.1rem 1.4rem 1.25rem;
+
+    h2 {
+      font-size: 1.375rem;
+      line-height: 1.25;
+    }
+
+    p {
+      color: var(--c-muted);
+      font-size: 0.875rem;
+    }
+
+    .credit-link {
+      color: var(--c-ink);
+      text-decoration: underline;
+      text-underline-offset: 0.18em;
+    }
+
+    .btn {
+      flex: none;
+      margin: 0;
+    }
   }
 }
 
@@ -401,6 +682,24 @@ body {
   transform: scale(0.95);
 }
 
+/* The hover loop: above the poster, below the button, gone as soon as the pointer is. */
+.preview-loop {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--t-base);
+}
+
+.is-looping {
+  .preview-loop {
+    opacity: 1;
+  }
+
+  .preview-play {
+    background: none;
+  }
+}
+
 /* Loading and failure text. A live region, so it is announced as well as shown. */
 .preview-status {
   position: absolute;
@@ -429,7 +728,9 @@ body {
    WARNING / INFO BOXES
    ============================================= */
 .notice {
-  padding: 1rem;
+  width: fit-content;
+  max-width: var(--measure-prose);
+  padding: 0.75rem 1rem;
   background: var(--c-notice-fill);
   border: 1px solid var(--c-notice-border);
   border-radius: var(--r-md);
@@ -447,80 +748,47 @@ body {
 }
 
 /* =============================================
-   PANELS — FAQ items, mode cards, setup boxes
-   ============================================= */
-.panel {
-  padding: 1.25rem;
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-lg);
-}
-
-/* A panel's head: glyph, then the mode's name. */
-.panel-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-}
-
-/* The mode panels' glyph, sized in em so it tracks the panel head. */
-.mode-icon {
-  flex: none;
-  font-size: 1.5rem;
-  line-height: 1;
-  color: var(--c-accent);
-}
-
-/* =============================================
    TABLES
    ============================================= */
+/* Ruled, not boxed: the lines carry the reader across and nothing else is drawn. */
 .table-wrap {
-  /* Wide spec tables scroll inside their own box instead of pushing the page
-     sideways on phones. */
+  /* A table wider than a phone scrolls here instead of pushing the page sideways. */
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
 
   table {
-    min-width: 100%;
+    width: 100%;
     text-align: left;
-    border: 1px solid var(--c-border);
-    border-radius: var(--r-md);
-    border-collapse: separate;
-    border-spacing: 0;
-    overflow: hidden;
+    border-collapse: collapse;
     font-variant-numeric: tabular-nums;
   }
 
   th,
   td {
+    vertical-align: baseline;
     border-bottom: 1px solid var(--c-divider);
   }
 
-  tbody tr:last-child td,
-  tbody tr:last-child th {
-    border-bottom: none;
+  thead th {
+    color: var(--c-faint);
+    font-size: 0.875rem;
+    font-weight: 400;
+    border-bottom-color: var(--c-border);
   }
-}
 
-.table-head {
-  background: var(--c-media);
-
-  th {
-    font-weight: 600;
-    font-size: 0.8125rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--c-accent);
-    border-bottom: 1px solid var(--c-border);
+  tbody tr:last-child > * {
+    border-bottom: 0;
   }
-}
 
-.table-row {
-  background: rgba(17, 18, 25, 0.45);
+  /* "Buy 40g" is one label; below this width the cells need every break they can get. */
+  @media (min-width: 380px) {
+    td a {
+      white-space: nowrap;
+    }
+  }
 
-  &:nth-child(even) {
-    background: rgba(12, 13, 19, 0.5);
+  /* One label column across every table, so the values line up down the page. */
+  tr > :first-child {
+    width: 28%;
   }
 }
 
@@ -560,45 +828,26 @@ body {
   }
 }
 
-/* Mirror row under the primary action: same hit area, far less weight. */
-.card-mirrors {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-}
-
 .btn-ghost {
   display: inline-flex;
-  flex: 1;
   align-items: center;
-  justify-content: center;
   min-height: 44px; /* touch target */
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem 0.7rem;
   color: var(--c-muted);
   font-size: 0.875rem;
-  /* 400, not 500: the weight ladder is 300 / 400 / 600 / 700. */
-  font-weight: 400;
-  letter-spacing: 0.01em;
-  text-align: center;
-  background: rgba(178, 185, 189, 0.07);
-  border: 1px solid var(--c-border);
   border-radius: var(--r-pill);
-  transition:
-    color var(--t-fast),
-    background var(--t-fast),
-    border-color var(--t-fast);
+  transition: color var(--t-fast);
 
   @media (hover: hover) and (pointer: fine) {
     &:hover {
       color: var(--c-ink);
-      background: rgba(178, 185, 189, 0.13);
-      border-color: var(--c-border-accent);
+      background: var(--pill-hover);
     }
   }
 
   &:active {
-    background: rgba(178, 185, 189, 0.18);
-    transition-duration: 0.1s;
+    color: var(--c-ink);
+    background: var(--pill-press);
   }
 }
 
@@ -677,15 +926,12 @@ body {
 .section {
   padding-top: var(--space-section);
   padding-bottom: var(--space-section);
-  /* A section is separated by a hairline at half the panel border's strength — this
-     surface has no second colour to change into. */
-  border-top: 1px solid var(--c-divider);
 
   /* The section's own heading. Direct children only: a card title inside a section
      would otherwise take the section's 30px size and its accent bar. */
   & > h2 {
     margin-bottom: var(--space-lg);
-    font-size: clamp(1.5rem, 1.3rem + 0.7vw, 1.875rem);
+    font-size: clamp(1.625rem, 1.4rem + 0.9vw, 2.125rem);
     line-height: 1.15;
   }
 
@@ -701,11 +947,6 @@ body {
   }
 }
 
-/* A grid page's first section: same rhythm, no hairline (the nav draws that edge). */
-.section-lead {
-  border-top: 0;
-}
-
 /* =============================================
    PAGE NAV — in-page section jumps
    ============================================= */
@@ -715,9 +956,9 @@ body {
   top: var(--h-nav);
   z-index: 40;
   /* No hairline: the site nav's bottom border is the chrome boundary. */
-  /* The bar colour, not the page colour: both bars share one material. */
-  background: rgba(41, 44, 59, 0.92);
-  background: color-mix(in srgb, var(--c-chrome) 92%, transparent);
+  /* Both bars share one material. */
+  background: var(--c-bg);
+  background: color-mix(in srgb, var(--c-bg) 86%, transparent);
   backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
 }
@@ -732,10 +973,7 @@ body {
 
 .page-nav-title {
   margin: 0;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   color: var(--c-faint);
   white-space: nowrap;
 }
@@ -777,7 +1015,6 @@ body {
   &[aria-current="location"] {
     color: var(--c-accent);
     background: var(--pill-current);
-    box-shadow: var(--pill-ring);
   }
 
   /* Touch feedback, since the platform tap highlight is off site-wide. Matches the
@@ -789,9 +1026,67 @@ body {
   }
 }
 
-/* Below 1024 the label wraps the bar into two rows, so it is dropped and the pills
-   scroll sideways. `display: none` keeps the nav's accessible name. */
-@media (max-width: 1023px) {
+/* Wide screens: the list leaves the header and stands beside the text. */
+@media (min-width: 1080px) {
+  .guide {
+    display: grid;
+    grid-template-columns: 13rem minmax(0, 1fr);
+    column-gap: 3.5rem;
+    max-width: 74rem;
+    margin-inline: auto;
+    padding-inline: 1rem;
+
+    & > * {
+      grid-column: 2;
+      padding-inline: 0;
+    }
+
+    & > .intro {
+      grid-column: 1 / -1;
+    }
+
+    & > .page-nav {
+      grid-column: 1;
+      grid-row: 2 / span 5;
+      align-self: start;
+      top: calc(var(--h-nav) + 1rem);
+      padding-top: var(--space-section);
+      background: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+
+      &::after {
+        content: none;
+      }
+    }
+  }
+
+  .page-nav-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding: 0;
+  }
+
+  .page-nav-list {
+    flex-direction: column;
+    gap: 0;
+    /* The labels line up with the logo; the current pill hangs outside them. */
+    margin-left: -0.8rem;
+
+    a {
+      width: 100%;
+      min-height: 40px;
+      padding: 0.3rem 0.8rem;
+      font-size: 0.9375rem;
+      white-space: normal;
+    }
+  }
+}
+
+/* Below that it is a bar: no label, and the pills scroll sideways. `display: none` keeps
+   the nav's accessible name. */
+@media (max-width: 1079.98px) {
   .page-nav-inner {
     padding-block: 0.4rem;
   }
@@ -851,26 +1146,56 @@ details[id] {
 /* =============================================
    FAQ — native <details> accordion
    ============================================= */
-/* Each question is its own card with a real gutter; hairline-divided rows read as
-   one wall rather than a list. */
+/* One list. The open answer is the only thing that gets a surface, so it is obvious where
+   it starts and ends. `--faq-inset` hangs that surface outside the text column, which keeps
+   the questions aligned with everything above them. */
 .faq-list {
-  display: grid;
-  gap: calc(var(--space-lg) * var(--faq-scale));
-  max-width: var(--faq-measure);
+  --faq-inset: 1rem;
+
+  margin-inline: calc(-1 * var(--faq-inset));
 }
 
 .faq-item {
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-lg);
-  /* Clips the question's hover/open tint to the card's own corners. */
   overflow: hidden;
-  transition: border-color var(--t-base);
+  transition: background-color var(--t-base);
+
+  /* Drawn as a background so the rule ends with the text column, not with the inset. */
+  & + & > .faq-q {
+    background: linear-gradient(var(--c-divider), var(--c-divider)) top center /
+      calc(100% - 2 * var(--faq-inset)) 1px no-repeat;
+  }
 }
 
-/* The open card states itself, and drops the state as the collapse starts. */
 .faq-item[open]:not(.is-closing) {
-  border-color: var(--c-border-accent);
+  background-color: var(--c-surface);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .faq-item:hover {
+    background-color: var(--c-surface);
+  }
+
+  .faq-item:hover > .faq-q,
+  .faq-item:hover + .faq-item > .faq-q {
+    background-image: none;
+  }
+}
+
+/* A surface is its own edge, so the rules above and below it step aside. */
+.faq-item[open] > .faq-q,
+.faq-item[open] + .faq-item > .faq-q {
+  background-image: none;
+}
+
+/* Below this the page gutter is only 1rem, so a wider inset would push the page sideways. */
+@media (min-width: 1200px) {
+  .faq-list {
+    --faq-inset: 1.5rem;
+  }
+
+  .faq-item {
+    border-radius: var(--r-lg);
+  }
 }
 
 /* The whole row is the control; the accent is for hover and open only, because 22
@@ -881,14 +1206,14 @@ details[id] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: calc(1.25rem * var(--faq-scale));
-  padding: calc(var(--space-md) * var(--faq-scale)) calc(var(--space-lg) * var(--faq-scale));
-  /* Clear the floating back-to-top pill. Its left edge sits 52px inside the viewport
-     (44px wide, 0.5rem off the corner), so a chevron inside that column is covered and a
-     thumb aiming for "expand" hits "back to top" instead — reproduced with synthesised
-     touch at 390, 768 and 1280. A 2.75rem floor keeps positive clearance in both engines
-     (WebKit's viewport runs ~5px narrower, so it needs the extra step). */
-  padding-right: max(calc(var(--space-lg) * var(--faq-scale)), 2.75rem);
+  gap: 1.25rem;
+  padding: 1.35rem var(--faq-inset);
+  /* The chevron stays out of the 52px column the back-to-top button floats in. */
+  padding-right: 3.9rem;
+
+  @media (min-width: 1400px) {
+    padding-right: var(--faq-inset);
+  }
   color: var(--c-ink);
   cursor: pointer;
   list-style: none;
@@ -898,7 +1223,7 @@ details[id] {
   user-select: none;
   -webkit-touch-callout: none;
   transition:
-    background var(--t-fast),
+    background-color var(--t-fast),
     color var(--t-fast);
 
   &::-webkit-details-marker {
@@ -927,7 +1252,6 @@ details[id] {
   @media (hover: hover) and (pointer: fine) {
     &:hover {
       color: var(--c-accent);
-      background: rgba(154, 189, 236, 0.06);
 
       &::after {
         opacity: 0.8;
@@ -937,7 +1261,7 @@ details[id] {
 
   /* Feedback on pointer-down, not on release. */
   &:active {
-    background: rgba(154, 189, 236, 0.1);
+    background-color: rgba(154, 189, 236, 0.1);
   }
 
   /* The default +2px offset is clipped by the item's rounded corners. */
@@ -956,7 +1280,6 @@ details[id] {
 
 .faq-item[open]:not(.is-closing) > .faq-q {
   color: var(--c-accent);
-  background: rgba(154, 189, 236, 0.05);
 
   &::after {
     opacity: 0.85;
@@ -966,8 +1289,7 @@ details[id] {
 
 .faq-answer {
   /* Vertical padding is animated too: border-box cannot shrink below it. */
-  padding: calc(var(--space-md) * var(--faq-scale)) calc(var(--space-lg) * var(--faq-scale))
-    calc(var(--space-lg) * var(--faq-scale));
+  padding: 0.25rem var(--faq-inset) 1.75rem;
   /* No measure here: the children carry it, so media can run wider than prose. */
   max-width: none;
   /* Clips the drawer; faq.js fades the content because a clipped box slices glyphs. */
@@ -985,7 +1307,7 @@ details[id] {
 /* Vertical rhythm inside an answer: paragraphs, lists and media each get air
    instead of butting straight up against each other. */
 .faq-answer > * + * {
-  margin-top: calc(var(--space-md) * var(--faq-scale));
+  margin-top: var(--space-md);
 }
 
 /* Everything in an open card starts on one axis, the card's own left padding, so
@@ -1067,8 +1389,54 @@ html[data-scrolled] .page-nav::after {
   opacity: 1;
 }
 
-html[data-scrolled]:has(.page-nav) .site-nav::after {
-  opacity: 0;
+@media (max-width: 1079.98px) {
+  html[data-scrolled]:has(.page-nav) .site-nav::after {
+    opacity: 0;
+  }
+}
+
+/* =============================================
+   FOOTER
+   ============================================= */
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  align-items: center;
+  margin-top: 2rem;
+  padding-block: 1.25rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  color: var(--c-faint);
+  font-size: 0.875rem;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    /* Clear of the back-to-top button. */
+    margin-right: 3.5rem;
+    color: var(--c-muted);
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--c-ink);
+      }
+    }
+  }
+}
+
+/* =============================================
+   PAGE CHANGES
+   ============================================= */
+/* A short cross-fade between pages where it is supported; elsewhere, a normal load. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  ::view-transition-group(root) {
+    animation-duration: 0.18s;
+  }
 }
 
 /* =============================================
@@ -1078,8 +1446,9 @@ html[data-scrolled]:has(.page-nav) .site-nav::after {
    it — give them the solid material instead of the blur. */
 @media (prefers-reduced-transparency: reduce) {
   .site-nav,
+  .site-nav > .container,
   .page-nav {
-    background: var(--c-chrome);
+    background: var(--c-bg);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""MediaFire uploads and the songs.html patch, one stage per call.
+"""MediaFire uploads, the songs.html patch and pack cleanup, one stage per call.
 
   --stage mediafire   upload --zip to MediaFire, print the share link to stdout
   --stage html        patch the SDVX7 card in --html from --zip-name/--md5/--mega-link/--mediafire-link
+
+  --stage stale       read file names on stdin, print the old SDVX7 zips to delete
+  --stage prune       permanently delete those old zips from MediaFire
 
 MEGA is not here: the shell stage drives rclone.
 
@@ -13,14 +16,21 @@ Logging goes to stderr; stdout carries only the value the caller captures.
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
 
 # Card markers in help/songs.html — SDVX7 card spans [START, END).
 CARD_START = "<!-- SDVX VII NABLA -->"
-CARD_END = "<!-- SDVX 1-5 Pack -->"
+CARD_END = "<!-- /SDVX VII NABLA -->"
+
+# The live pack and the one before it, which a cached page may still link to.
+KEEP_PACKS = 2
+# Cleanup deletes for good, so the name is fixed here and never taken from --pack.
+PRUNE_NAME = re.compile(r"SDVX7-([A-Z]{3}\d{1,2}-\d{4})\.zip")
 
 
 def die(msg: str) -> None:
@@ -32,8 +42,15 @@ def log(msg: str) -> None:
     print(msg, file=sys.stderr)
 
 
-def upload_mediafire(zip_path: Path) -> str:
-    from mediafire import MediaFireApi, MediaFireUploader
+def quiet_closed_chunks(unraisable) -> None:
+    """Drop the harmless traceback the mediafire library prints for every chunk it frees."""
+    if not (isinstance(unraisable.exc_value, ValueError)
+            and "closed file" in str(unraisable.exc_value)):
+        sys.__unraisablehook__(unraisable)
+
+
+def mediafire_login():
+    from mediafire import MediaFireApi
 
     email = os.environ.get("MEDIAFIRE_EMAIL")
     password = os.environ.get("MEDIAFIRE_PASSWORD")
@@ -42,11 +59,21 @@ def upload_mediafire(zip_path: Path) -> str:
     api_key = os.environ.get("MEDIAFIRE_API_KEY") or None
     if not email or not password:
         die("MEDIAFIRE_EMAIL / MEDIAFIRE_PASSWORD not set")
-    log("[mediafire] logging in as ***")
+    sys.unraisablehook = quiet_closed_chunks
+    # The library logs failed requests with their URL, and an upload URL holds the session.
+    logging.disable()
+    log("[mediafire] logging in")
     api = MediaFireApi()
     api.session = api.user_get_session_token(
         email=email, password=password, app_id=app_id, api_key=api_key
     )
+    return api
+
+
+def upload_mediafire(zip_path: Path) -> str:
+    from mediafire import MediaFireUploader
+
+    api = mediafire_login()
     log(f"[mediafire] uploading {zip_path.name} ...")
     uploader = MediaFireUploader(api)
     with zip_path.open("rb") as fd:
@@ -55,6 +82,35 @@ def upload_mediafire(zip_path: Path) -> str:
     if not quickkey:
         die(f"mediafire upload returned no quickkey: {result!r}")
     return f"https://www.mediafire.com/file/{quickkey}/{zip_path.name}/file"
+
+
+def stale_packs(names: list[str], html: str) -> list[str]:
+    """Dated SDVX7 zips that are neither among the newest nor linked from the page."""
+    dated = {}
+    for name in names:
+        m = PRUNE_NAME.fullmatch(name)
+        if m:
+            dated[name] = datetime.strptime(m[1], "%b%d-%Y")
+    # Without the live pack in it, the listing is partial or the wrong folder.
+    if not any(name in html for name in dated):
+        die("the SDVX7 zip on the page is not in this listing, so nothing is deleted")
+    newest = sorted(dated, key=dated.get, reverse=True)
+    return [name for name in newest[KEEP_PACKS:] if name not in html]
+
+
+def prune_mediafire(html: str) -> None:
+    api = mediafire_login()
+    files, chunk, more = [], 1, True
+    while more:
+        content = api.folder_get_content(content_type="files", chunk=chunk)["folder_content"]
+        files += content["files"]
+        more = content["more_chunks"] == "yes"
+        chunk += 1
+    stale = stale_packs([f["filename"] for f in files], html)
+    for f in files:
+        if f["filename"] in stale and f["quickkey"] not in html:
+            api.file_purge(f["quickkey"])
+            log(f"[prune] mediafire: deleted {f['filename']}")
 
 
 def b2_filename_re(pack: str) -> re.Pattern[str]:
@@ -95,11 +151,10 @@ def patch_card(html: str, pack: str, zip_name: str, md5: str,
 def stage_preflight(args: argparse.Namespace) -> None:
     if not args.html:
         die("--html required for --stage preflight")
-    html = Path(args.html).read_text(encoding="utf-8")
-    n = len(b2_filename_re(args.pack).findall(html))
-    if n != 1:
-        die(f"b2 filename: expected 1 match in {args.html}, got {n}")
-    log(f"[preflight] b2 filename: 1 match")
+    # Dry run of the real patch, so every link and the MD5 are checked in the card itself.
+    patch_card(Path(args.html).read_text(encoding="utf-8"), args.pack,
+               "(dry run)", "(dry run)", "(dry run)", "(dry run)")
+    log("[preflight] the card can be patched")
 
 
 def stage_html(args: argparse.Namespace) -> None:
@@ -118,10 +173,10 @@ def stage_html(args: argparse.Namespace) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", required=True, choices=["preflight", "mediafire", "html"])
+    ap.add_argument("--stage", required=True, choices=["preflight", "mediafire", "html", "stale", "prune"])
     ap.add_argument("--zip", help="zip path (mediafire stage)")
     ap.add_argument("--pack", default="SDVX7")
-    ap.add_argument("--html", help="songs.html path (html/preflight stage)")
+    ap.add_argument("--html", help="songs.html path (every stage but mediafire)")
     ap.add_argument("--zip-name", help="zip filename to write into songs.html (html stage)")
     ap.add_argument("--md5", help="MD5 to write into songs.html (html stage)")
     ap.add_argument("--mega-link", default="", help="MEGA url to write (html stage)")
@@ -132,8 +187,18 @@ def main() -> None:
         stage_html(args)
     elif args.stage == "preflight":
         stage_preflight(args)
+    elif args.stage == "stale":
+        html = Path(args.html).read_text(encoding="utf-8")
+        for name in stale_packs(sys.stdin.read().splitlines(), html):
+            print(name)
     else:
-        print(upload_mediafire(Path(args.zip).resolve()))
+        try:
+            if args.stage == "prune":
+                prune_mediafire(Path(args.html).read_text(encoding="utf-8"))
+            else:
+                print(upload_mediafire(Path(args.zip).resolve()))
+        except Exception as error:  # Only the type: the message can hold the session too.
+            die(f"mediafire {args.stage} failed: {type(error).__name__}")
 
 
 if __name__ == "__main__":

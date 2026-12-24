@@ -12,7 +12,8 @@ const rootStyle = getComputedStyle(document.documentElement);
 const DRAWER_MS = parseFloat(rootStyle.getPropertyValue("--drawer-duration")) || 300;
 const DRAWER_EASING = rootStyle.getPropertyValue("--drawer-easing").trim() || "ease";
 
-const COLLAPSED = { height: "0px", paddingTop: "0px", paddingBottom: "0px" };
+// Opacity travels with the box: the clip edge would otherwise slice glyphs flat.
+const COLLAPSED = { height: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0 };
 
 /** The answer as it is right now, including any animation in flight. */
 const measure = (answer) => {
@@ -21,6 +22,7 @@ const measure = (answer) => {
     height: `${answer.getBoundingClientRect().height}px`,
     paddingTop: style.paddingTop,
     paddingBottom: style.paddingBottom,
+    opacity: style.opacity,
   };
 };
 
@@ -30,19 +32,9 @@ function setupDrawer(item) {
   if (!summary || !answer) return;
 
   let animation = null;
-  let fade = null;
 
   const start = (from, to) => {
-    animation?.cancel();
-    fade?.cancel();
-    const options = { duration: DRAWER_MS, easing: DRAWER_EASING };
-
-    animation = answer.animate([from, to], options);
-    // Faded in step with the box: the clip edge would otherwise slice glyphs flat.
-    fade = answer.animate(
-      [{ opacity: from.height === "0px" ? 0 : 1 }, { opacity: to.height === "0px" ? 0 : 1 }],
-      options
-    );
+    animation = answer.animate([from, to], { duration: DRAWER_MS, easing: DRAWER_EASING });
     return animation;
   };
 
@@ -64,6 +56,12 @@ function setupDrawer(item) {
   };
 
   summary.addEventListener("click", (event) => {
+    // A closing item is still `open` until its animation ends, but pressing it reopens it.
+    const wasOpen = item.open && !item.classList.contains("is-closing");
+    // Counted on the press, so an answer opened by a link is not reported as one.
+    // Optional call: a no-op when the analytics tag is blocked.
+    if (!wasOpen) window.umami?.track?.(FAQ_OPEN_EVENT, { faq: item.id });
+
     // Reduced motion: let the browser toggle instantly.
     if (reducedMotion.matches) return;
 
@@ -71,12 +69,8 @@ function setupDrawer(item) {
 
     // Closed items still report their natural height, so the collapsed state is spelled
     // out; open ones are measured live, which a mid-animation reversal needs.
-    const wasOpen = item.open;
-    const from = wasOpen ? measure(answer) : COLLAPSED;
+    const from = item.open ? measure(answer) : COLLAPSED;
     animation?.cancel();
-    fade?.cancel();
-    animation = null;
-    fade = null;
 
     if (wasOpen) {
       collapse(from);
@@ -91,14 +85,4 @@ function setupDrawer(item) {
 
 for (const item of document.querySelectorAll(".faq-item")) {
   setupDrawer(item);
-
-  item.addEventListener("toggle", () => {
-    if (!item.open) return;
-    if (item.dataset.openedByHash) {
-      delete item.dataset.openedByHash;
-      return;
-    }
-    // Optional call: a no-op when the analytics tag is blocked.
-    window.umami?.track?.(FAQ_OPEN_EVENT, { faq: item.id });
-  });
 }

@@ -59,7 +59,6 @@ a {
   --c-chrome: #292c3b;
   --c-border: rgba(178, 185, 189, 0.15);
   --c-divider: rgba(178, 185, 189, 0.075);
-  --c-border-accent: rgba(154, 189, 236, 0.42);
 
   /* Text — high enough to read without effort, not so high that it glares. */
   --c-ink: #eaeff7;
@@ -102,11 +101,8 @@ a {
      drift and a card title can never fall below the button label under it. */
   --text-title: clamp(1.0625rem, 1.02rem + 0.2vw, 1.1875rem);
 
-  /* `--faq-scale` multiplies the list's spacing rhythm, `--faq-q-size` is the question
-     type size, and `--faq-measure: none` runs the list the full container rail. */
-  --faq-scale: 1.4;
-  --faq-q-size: 1.3125rem;
-  --faq-measure: none;
+  /* The question type size, and the widest a clip in an answer may run. */
+  --faq-q-size: 1.1875rem;
   --faq-media: 56rem;
 
   /* The one prose measure, 68 characters at 18px. Measured rather than estimated —
@@ -115,7 +111,7 @@ a {
 
   /* Section rhythm. The flat 80px step is too heavy for a dense FAQ page, so this
      stays a clamp; it is the one spacing step that overrides the scale. */
-  --space-section: clamp(2.5rem, 5vw, 4rem);
+  --space-section: clamp(2rem, 4vw, 3rem);
 
   --t-fast: 0.15s ease;
   --t-base: 0.25s ease;
@@ -132,18 +128,14 @@ a {
   --pill-press: color-mix(in srgb, var(--c-ink) 14%, var(--c-chrome));
   --pill-current: color-mix(in srgb, var(--c-accent) 16%, var(--c-chrome));
 
-  /* Inset ring, not a border: a transparent border is a compositing seam inside a
-     backdrop-filter layer that iOS can paint. */
-  --pill-ring: inset 0 0 0 1px var(--c-border-accent);
-
   /* The nav, the in-page nav's `top` and anchor offsets all agree through this. */
-  --h-nav: 65px;
+  --h-nav: 57px;
 }
 
-/* Phones get a shorter bar: tighter padding, same 32px logo. */
-@media (max-width: 480px) {
+/* The floating bar and the gap above it. */
+@media (min-width: 1080px) {
   :root {
-    --h-nav: 53px;
+    --h-nav: 72px;
   }
 }
 
@@ -216,8 +208,7 @@ body {
   }
 }
 
-/* Tight tracking at display sizes, weight 600. The 4px accent bar is the system's
-   one ornament, and direct children only — a card title must not collect it. */
+/* Tight tracking at display sizes, weight 600. */
 h1,
 .section > h2 {
   font-weight: 600;
@@ -241,22 +232,6 @@ h4 {
   font-weight: 600;
   text-wrap: balance;
   letter-spacing: -0.005em;
-}
-
-.section > h2 {
-  position: relative;
-  padding-left: 0.85rem;
-}
-
-.section > h2::before {
-  content: "";
-  position: absolute;
-  top: 0.1em;
-  left: 0;
-  width: 4px;
-  height: 0.8em;
-  background: var(--c-accent);
-  border-radius: 2px;
 }
 
 p,
@@ -284,16 +259,6 @@ b {
   vertical-align: -0.125em;
 }
 
-/* Outline icons, the FAQ chevron's family: `.icon` fills with currentColor, so a
-   stroke icon opts out here rather than through per-path attributes. */
-.icon-stroke {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 /* ============================================
    Back-to-top button
    ============================================ */
@@ -312,9 +277,10 @@ b {
   height: 44px;
   padding: 0;
   font-size: 1.25rem;
-  color: var(--c-on-accent);
-  background: var(--c-accent);
-  border: none;
+  /* Chrome, not accent: it is furniture, and the accent belongs to the page's own actions. */
+  color: var(--c-ink);
+  background: var(--c-chrome);
+  border: 1px solid var(--c-border);
   border-radius: var(--r-pill);
   cursor: pointer;
   /* Materialise rather than just fade: scale and blur animate together so it reads
@@ -349,7 +315,7 @@ b {
    override below has to be able to win the tie. */
 .table-wrap th,
 .table-wrap td {
-  padding: 0.75rem 1rem;
+  padding: 0.8rem 1.5rem 0.8rem 0;
 }
 
 @media (max-width: 768px) {
@@ -359,7 +325,7 @@ b {
 
   .table-wrap th,
   .table-wrap td {
-    padding: 0.5rem;
+    padding: 0.6rem 0.75rem 0.6rem 0;
   }
 }
 
@@ -413,7 +379,6 @@ b {
     --c-focus: #000;
     --c-border: rgba(0, 0, 0, 0.35);
     --c-divider: rgba(0, 0, 0, 0.18);
-    --c-border-accent: rgba(0, 0, 0, 0.5);
     --c-notice-fill: #f4f1ea;
     --c-notice-border: #6b6152;
     --c-notice-ink: #000;
@@ -450,7 +415,6 @@ b {
   }
 
   /* The three surfaces that carry a literal dark fill rather than a token. */
-  .table-row,
   .code-block,
   .inline-code {
     background: none;
@@ -478,7 +442,7 @@ b {
    theme.css so a component rule still wins the tie. */
 .container {
   width: 100%;
-  max-width: 96rem;
+  max-width: 74rem;
   margin-inline: auto;
   padding-inline: 1rem;
 }
@@ -550,10 +514,6 @@ b {
   margin-top: 2.5rem;
 }
 
-.mb-2 {
-  margin-bottom: 0.5rem;
-}
-
 .mb-4 {
   margin-bottom: 1rem;
 }
@@ -564,10 +524,6 @@ b {
 
 .mb-8 {
   margin-bottom: 2rem;
-}
-
-.mb-10 {
-  margin-bottom: 2.5rem;
 }
 
 /* `:where()` keeps the class at zero specificity, so a component's own rhythm rule

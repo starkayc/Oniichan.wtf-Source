@@ -4,23 +4,26 @@ on:
   push:
     branches: [master]
     paths:
-      # The site lives in help/, but the root index.html and 404.html are published too.
+      # Everything the deploy job stages, plus what the lint job depends on.
       - "help/**"
       - "index.html"
       - "404.html"
+      - "CNAME"
+      - "robots.txt"
+      - "sitemap.xml"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/ci.yml"
+  # Checks only, so an update PR is tested before it is merged. Nothing deploys from one.
+  pull_request:
   workflow_dispatch: # Allows manual trigger from GitHub Actions tab
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Allow only one concurrent deployment
 concurrency:
-  group: "pages"
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'pages' }}
   cancel-in-progress: true
 
 jobs:
@@ -30,9 +33,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Prettier reads no media, and these two folders are 1.2 GB.
+          sparse-checkout: |
+            /*
+            !/help/skins/
+            !/help/assets/videos/
+          sparse-checkout-cone-mode: false
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "lts/*"
           cache: "npm"
@@ -51,10 +62,23 @@ jobs:
           gated=$(grep -c 'success() && steps.check.outputs.changed' .github/workflows/sdvx-release.yml)
           [ "$total" = "$gated" ] || { echo "::error::a gated step is missing success()"; exit 1; }
 
+      - name: Release dependencies install and import
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install --quiet --require-hashes --no-deps -r release/requirements.txt
+          /tmp/venv/bin/python -c "import mediafire"
+
   deploy:
     name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     needs: lint
+    # Only this job can publish; lint runs npm packages, so it stays read-only.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -62,6 +86,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Skin archives are served from R2, so they are neither fetched nor deployed.
+          sparse-checkout: |
+            /*
+            !/help/skins/
+          sparse-checkout-cone-mode: false
 
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
@@ -70,10 +101,9 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html help CNAME robots.txt sitemap.xml 404.html _site/
-          rm -rf _site/help/skins
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: "_site"
 

@@ -1,0 +1,32 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # A hijacked release is usually caught within days. Security fixes skip the wait.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The release pipeline's MediaFire client and what it depends on.
+  - package-ecosystem: pip
+    directory: /release
+    schedule:
+      interval: monthly
+    # A hijacked release is usually caught within days. Security fixes skip the wait.
+    cooldown:
+      default-days: 7
+    groups:
+      release:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    # A hijacked release is usually caught within days. Security fixes skip the wait.
+    cooldown:
+      default-days: 7

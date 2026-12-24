@@ -1,2 +1,6 @@
 # Vendor / generated assets — do not format
 help/assets/fonts/*.woff2
+
+# Archives and clips: nothing to format, and walking them takes 13 s
+help/assets/videos/
+help/skins/

@@ -1,0 +1,52 @@
+name: Link check
+
+on:
+  schedule:
+    - cron: "41 8 * * 1" # Mondays
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: links
+
+jobs:
+  links:
+    name: Check outbound links
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write # the "Broken links" issue
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/scripts/
+            /help/*.html
+          sparse-checkout-cone-mode: false
+
+      - name: Check the links
+        run: python3 .github/scripts/check_links.py > broken.md
+
+      # One issue, kept current: opened, updated, and closed once everything works again.
+      - name: Report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Broken links on the site
+        run: |
+          issue="$(gh issue list --state open --author "app/github-actions" --json number,title \
+            --jq "map(select(.title == \"$TITLE\"))[0].number // empty")"
+          if [ -s broken.md ]; then
+            cat broken.md
+            if [ -n "$issue" ]; then
+              gh issue edit "$issue" --body-file broken.md
+            else
+              gh issue create --title "$TITLE" --body-file broken.md
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "Every link works again."
+          fi

@@ -18,9 +18,17 @@ redact() {
   done
   printf '%s\n' "$out"
 }
+# GitHub masks a secret only where the whole value appears, so the tokens inside
+# the OAuth JSON have to be registered by themselves.
+mask() {
+  if [[ -n "${GITHUB_ACTIONS:-}" && -n "$1" ]]; then printf '::add-mask::%s\n' "$1"; fi
+}
 log()  { printf '\n=== %s ===' "$*" | redact; }
 info() { printf '  %s' "$*" | redact; }
 die()  { printf 'ERROR: %s' "$*" | redact >&2; exit 1; }
+
+# Progress lines only: rclone's -v names every file it copies.
+export RCLONE_STATS=15s RCLONE_STATS_ONE_LINE=true RCLONE_STATS_LOG_LEVEL=NOTICE
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SONGS_HTML="$REPO_ROOT/help/songs.html"
@@ -43,11 +51,37 @@ drive_env() {
   command -v rclone >/dev/null || die "rclone not installed"
   FOLDER_ID="$(drive_folder_id)"
   [[ -n "$FOLDER_ID" ]] || die "could not parse folder id from DRIVE_URL"
+  while IFS= read -r part; do
+    mask "$part"
+  done < <(jq -r '.access_token?, .refresh_token? | strings' <<<"$GDRIVE_TOKEN" 2>/dev/null)
   export RCLONE_CONFIG_GDRIVE_TYPE=drive
   export RCLONE_CONFIG_GDRIVE_TOKEN="$GDRIVE_TOKEN"
   # Bring our own OAuth client: rclone's shared client_id is retired in 2026.
-  [[ -n "${GDRIVE_CLIENT_ID:-}" ]] && export RCLONE_CONFIG_GDRIVE_CLIENT_ID="$GDRIVE_CLIENT_ID"
-  [[ -n "${GDRIVE_CLIENT_SECRET:-}" ]] && export RCLONE_CONFIG_GDRIVE_CLIENT_SECRET="$GDRIVE_CLIENT_SECRET"
+  export RCLONE_CONFIG_GDRIVE_CLIENT_ID="${GDRIVE_CLIENT_ID:-}"
+  export RCLONE_CONFIG_GDRIVE_CLIENT_SECRET="${GDRIVE_CLIENT_SECRET:-}"
+}
+mega_env() {
+  [[ -n "${MEGA_EMAIL:-}" ]] || die "MEGA_EMAIL not set"
+  [[ -n "${MEGA_PASSWORD:-}" ]] || die "MEGA_PASSWORD not set"
+  # rclone wants the password obscured, not the plain value.
+  export RCLONE_CONFIG_MEGA_TYPE=mega
+  export RCLONE_CONFIG_MEGA_USER="$MEGA_EMAIL"
+  RCLONE_CONFIG_MEGA_PASS="$(rclone obscure "$MEGA_PASSWORD")"
+  export RCLONE_CONFIG_MEGA_PASS
+  mask "$RCLONE_CONFIG_MEGA_PASS" # obscured is reversible, so it is as secret as the original
+}
+# Deletes for good (no trash, no hidden version), or the space is never given back.
+prune_remote() {
+  local dir="$1" listing stale name
+  listing="$(rclone lsf --files-only "$dir")" || return 1
+  stale="$(python3 "$RELEASE_PY" --stage stale --html "$SONGS_HTML" <<<"$listing")" || return 1
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    # Checked again right before the delete, whatever the list above says.
+    [[ "$name" == SDVX7-*-20[0-9][0-9].zip ]] || die "refusing to delete '$name'"
+    rclone deletefile --b2-hard-delete --mega-hard-delete "${dir%/}/$name" || return 1
+    info "deleted $name"
+  done <<<"${stale//$'\r'/}"
 }
 count_files() { find "$1" -type f | wc -l | tr -d ' '; }
 human_size()  { du -sh "$1" | cut -f1; }
@@ -97,8 +131,8 @@ case "$STAGE" in
     ;;
 
   preflight)
-    # Refuse before any upload: the card must already hold exactly one dated B2
-    # link for this pack, or patch-html would only notice after B2/Mega/MediaFire.
+    # Refuse before any upload: the card must already hold exactly one of each link and
+    # the MD5 for this pack, or patch-html would only notice after B2/Mega/MediaFire.
     log "Stage: preflight songs.html card"
     python3 "$RELEASE_PY" --stage preflight --pack "$PACK" --html "$SONGS_HTML"
     ;;
@@ -114,8 +148,7 @@ case "$STAGE" in
     cd "$WORKDIR"
     rclone copy gdrive: "$TOP_DIR" \
       --drive-root-folder-id "$FOLDER_ID" --drive-skip-gdocs \
-      --transfers 8 --checkers 16 --retries 5 --low-level-retries 10 \
-      -v --stats 15s --stats-one-line
+      --transfers 8 --checkers 16 --retries 5 --low-level-retries 10
     [[ -d "$TOP_DIR" ]] || die "missing folder '$TOP_DIR'"
     [[ -n "$(find "$TOP_DIR" -mindepth 1 -print -quit)" ]] || die "'$TOP_DIR' is empty"
     info "downloaded    : $(count_files "$TOP_DIR") files, $(human_size "$TOP_DIR")"
@@ -148,22 +181,17 @@ case "$STAGE" in
     info "destination   : $B2_DEST"
     info "public URL    : https://b2.oniichan.wtf/song/$ZIP"
     cd "$WORKDIR"
-    rclone copy "$ZIP" "$B2_DEST" --checksum -v --stats 15s --stats-one-line
+    rclone copy "$ZIP" "$B2_DEST" --checksum
     ;;
 
   upload-mega)
     load_state
-    [[ -n "${MEGA_EMAIL:-}" ]] || die "MEGA_EMAIL not set"
-    [[ -n "${MEGA_PASSWORD:-}" ]] || die "MEGA_PASSWORD not set"
     command -v rclone >/dev/null || die "rclone not installed"
-    # rclone wants the password obscured, not the plain value.
-    export RCLONE_CONFIG_MEGA_TYPE=mega
-    export RCLONE_CONFIG_MEGA_USER="$MEGA_EMAIL"
-    export RCLONE_CONFIG_MEGA_PASS="$(rclone obscure "$MEGA_PASSWORD")"
+    mega_env
     log "Stage: upload to MEGA"
     info "file          : $ZIP ($(human_size "$WORKDIR/$ZIP"))"
     cd "$WORKDIR"
-    rclone copy "$ZIP" mega: -v --stats 15s --stats-one-line
+    rclone copy "$ZIP" mega:
     # Rewrite the legacy mega.co.nz/#!HANDLE!KEY form go-mega can return. `|` is the
     # delimiter because the pattern itself contains `#`.
     MEGA="$(rclone link "mega:$ZIP" | sed -E 's|^https?://mega\.co\.nz/#!([^!]+)!(.+)$|https://mega.nz/file/\1#\2|')"
@@ -175,9 +203,22 @@ case "$STAGE" in
   all)
     # The pipeline's sequencing, so the workflow needs one condition. `bash "$0"`
     # because git checks this script out 100644, and a bare "$0" is exit 126.
-    for stage in preflight download pack upload-b2 upload-mega upload-mediafire patch-html; do
+    for stage in preflight download pack; do
       bash "$0" "$stage"
     done
+    # Side by side: MediaFire alone takes longer than the other two together. Every upload
+    # is waited for, so one failure never cuts another off mid-file.
+    pids=()
+    for stage in upload-b2 upload-mega upload-mediafire; do
+      bash "$0" "$stage" &
+      pids+=("$!")
+    done
+    FAILED=0
+    for pid in "${pids[@]}"; do
+      wait "$pid" || FAILED=$((FAILED + 1))
+    done
+    (( FAILED == 0 )) || die "$FAILED upload(s) failed — songs.html left untouched"
+    bash "$0" patch-html
     ;;
 
   upload-mediafire)
@@ -208,7 +249,22 @@ case "$STAGE" in
     info "recorded source-latest: $SOURCE_LATEST"
     ;;
 
+  prune)
+    # Not part of `all`: it runs once the new links are pushed, never before.
+    log "Stage: delete old SDVX7 zips"
+    [[ -n "${B2_BUCKET:-}" ]] || die "B2_BUCKET not set"
+    mega_env
+    FAILED=0
+    info "Backblaze B2"
+    prune_remote "b2:${B2_BUCKET}/song" || FAILED=1
+    info "MEGA"
+    prune_remote "mega:" || FAILED=1
+    info "MediaFire"
+    python3 "$RELEASE_PY" --stage prune --html "$SONGS_HTML" || FAILED=1
+    (( FAILED == 0 )) || die "some old zips were not deleted"
+    ;;
+
   *)
-    die "usage: $0 {check|download|pack|upload-b2|upload-mega|upload-mediafire|patch-html|all}"
+    die "usage: $0 {check|preflight|download|pack|upload-b2|upload-mega|upload-mediafire|patch-html|all|prune}"
     ;;
 esac

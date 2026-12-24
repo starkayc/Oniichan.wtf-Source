@@ -25,20 +25,15 @@ syncScroll();
 window.addEventListener("scroll", syncScroll, { passive: true });
 
 backToTop?.addEventListener("click", () => {
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  // No `behavior`: base.css decides, so reduced motion gets a jump instead of a glide.
+  window.scrollTo({ top: 0 });
 });
 
-// The item is flagged before it opens so faq.js does not report it as a user flip.
-const openHashTarget = () => {
+// The first hash is handled inline in index.html, before paint.
+window.addEventListener("hashchange", () => {
   const target = document.getElementById(window.location.hash.slice(1));
-  if (!(target instanceof HTMLDetailsElement)) return;
-
-  target.dataset.openedByHash = "1";
-  target.open = true;
-};
-
-openHashTarget();
-window.addEventListener("hashchange", openHashTarget);
+  if (target instanceof HTMLDetailsElement) target.open = true;
+});
 
 // Two flags tell theme.css which edge of the pill row is actually cut off.
 const tocList = document.querySelector(".page-nav-list");
@@ -86,7 +81,9 @@ const inPageNav = document.querySelector(".page-nav");
 if (siteNav) {
   const measureChrome = () => {
     const navHeight = siteNav.getBoundingClientRect().height;
-    const tocHeight = inPageNav?.getBoundingClientRect().height ?? 0;
+    // On wide screens the section list is a side rail and covers nothing.
+    const isRail = tocList && getComputedStyle(tocList).flexDirection === "column";
+    const tocHeight = isRail ? 0 : (inPageNav?.getBoundingClientRect().height ?? 0);
     document.documentElement.style.setProperty("--h-nav", `${Math.round(navHeight)}px`);
     document.documentElement.style.setProperty(
       "--h-chrome",

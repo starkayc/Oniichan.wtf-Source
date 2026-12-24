@@ -30,6 +30,8 @@ concurrency:
   group: sdvx-release
   cancel-in-progress: false
 
+permissions: {}
+
 jobs:
   release:
     name: Build and publish SDVX pack
@@ -37,11 +39,17 @@ jobs:
     # Packs run to several GB; the default 6h is too long to sit on a hung upload.
     timeout-minutes: 180
     permissions:
-      contents: write
-      actions: write
+      contents: write # push the patched card
+      actions: write # start the deploy
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole tree is 1.2 GB; a release reads and writes only these.
+          sparse-checkout: |
+            /release/
+            /help/songs.html
+          sparse-checkout-cone-mode: false
 
       - name: Install rclone (GPG-verified)
         run: |
@@ -51,7 +59,7 @@ jobs:
             aarch64) RCLONE_ARCH=arm64 ;;
             *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
           esac
-          RCLONE_VERSION=v1.75.1
+          RCLONE_VERSION=v1.76.1
           RCLONE_KEY_FPR=FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA
           RCLONE_ZIP="rclone-${RCLONE_VERSION}-linux-${RCLONE_ARCH}.zip"
           RCLONE_BASE="https://downloads.rclone.org/${RCLONE_VERSION}"
@@ -117,7 +125,7 @@ jobs:
             echo "nothing to commit"
             exit 0
           fi
-          git commit -m "Update ${{ env.PACK }} download links and MD5"
+          git commit -m "Update ${PACK} download links and MD5"
           # The run holds this branch for the whole upload, so a push that landed meanwhile
           # refuses ours. Replay only our own commit onto the new tip: `pull --rebase`
           # would replay the checkout commit too, because a depth-1 fetch cannot prove it
@@ -129,9 +137,21 @@ jobs:
 
       - name: Trigger the GitHub Pages deploy
         if: ${{ success() && steps.check.outputs.changed != 'false' }}
-        run: |
-          curl -fsS -X POST \
-            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/ci.yml/dispatches" \
-            -d "{\"ref\":\"${GITHUB_REF_NAME}\"}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+
+      # Last, and allowed to fail: the release is already live by now.
+      - name: Delete old packs from the mirrors
+        if: ${{ success() && steps.check.outputs.changed != 'false' }}
+        continue-on-error: true
+        env:
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          RCLONE_CONFIG_B2_TYPE: b2
+          RCLONE_CONFIG_B2_ACCOUNT: ${{ secrets.B2_ACCOUNT_ID }}
+          RCLONE_CONFIG_B2_KEY: ${{ secrets.B2_APP_KEY }}
+          MEGA_EMAIL: ${{ secrets.MEGA_EMAIL }}
+          MEGA_PASSWORD: ${{ secrets.MEGA_PASSWORD }}
+          MEDIAFIRE_EMAIL: ${{ secrets.MEDIAFIRE_EMAIL }}
+          MEDIAFIRE_PASSWORD: ${{ secrets.MEDIAFIRE_PASSWORD }}
+        run: bash release/sdvx-release.sh prune

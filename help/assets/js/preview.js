@@ -1,6 +1,8 @@
+import { reducedMotion } from "./motion.js";
+
 /**
  * Click-to-play previews for the skins grid and the FAQ answers.
- * Nothing is fetched until a thumbnail is pressed.
+ * No clip is fetched until a thumbnail is pressed; a mouse resting on one gets a small loop.
  */
 
 const LOADING_MESSAGE = "Loading preview…";
@@ -12,6 +14,9 @@ const FAILED_MESSAGE = "This preview could not be loaded.";
  * before the timeout does.
  */
 const START_TIMEOUT_MS = 20000;
+
+/** Rest on a thumbnail this long and its short silent loop fades in over the poster. */
+const LOOP_DELAY_MS = 120;
 
 /** Every preview on the page, so only one plays at a time. */
 const previews = [...document.querySelectorAll("video")].flatMap((video) => {
@@ -50,6 +55,10 @@ for (const { video, button, status } of previews) {
   };
 
   button.addEventListener("click", () => {
+    // A second press while loading would orphan the first timer, which then reports a
+    // failure over a clip that is playing.
+    if (button.hasAttribute("aria-busy")) return;
+
     for (const other of previews) {
       if (other.video !== video && !other.video.paused) other.video.pause();
     }
@@ -77,7 +86,17 @@ for (const { video, button, status } of previews) {
 
     // Started, not awaited: play() has to be called in the gesture, but its
     // promise is not the signal that playback began — `playing` is.
-    video.play().catch(fail);
+    // AbortError means another preview paused this one, not that it is broken.
+    video.play().catch((error) => {
+      if (error.name !== "AbortError") fail();
+    });
+  });
+
+  // Pressing another preview pauses this one, possibly before it ever started.
+  video.addEventListener("pause", () => {
+    if (!button.hasAttribute("aria-busy")) return;
+    stopWaiting();
+    status.textContent = "";
   });
 
   video.addEventListener("playing", () => {
@@ -93,23 +112,40 @@ for (const { video, button, status } of previews) {
   video.addEventListener("error", fail, true);
 }
 
-/**
- * Warm the posters once the page is idle, so the first open has nothing left to
- * decode during the drawer animation.
- */
-const warmPosters = () => {
-  for (const { video } of previews) {
-    const poster = video.getAttribute("poster");
-    if (!poster) continue;
-    const image = new Image();
-    image.src = poster;
-    // Warm-up only: a decode failure costs nothing.
-    image.decode?.().catch(() => {});
-  }
-};
+for (const frame of document.querySelectorAll(".media-frame[data-loop]")) {
+  const button = frame.querySelector(".preview-play");
+  let loop = null;
+  let timer = 0;
 
-if ("requestIdleCallback" in window) {
-  requestIdleCallback(warmPosters);
-} else {
-  window.addEventListener("load", warmPosters, { once: true });
+  const stop = () => {
+    clearTimeout(timer);
+    frame.classList.remove("is-looping");
+    loop?.pause();
+  };
+
+  frame.addEventListener("pointerenter", (event) => {
+    // Touch has no resting pointer, and once the real clip is up the loop is in its way.
+    if (event.pointerType !== "mouse" || reducedMotion.matches || button.hidden) return;
+
+    timer = setTimeout(() => {
+      if (!loop) {
+        loop = document.createElement("video");
+        Object.assign(loop, {
+          muted: true,
+          loop: true,
+          playsInline: true,
+          src: frame.dataset.loop,
+        });
+        loop.className = "preview-loop";
+        loop.setAttribute("aria-hidden", "true");
+        loop.addEventListener("playing", () => frame.classList.add("is-looping"));
+        button.before(loop);
+      }
+      // Decoration: a loop that will not play just leaves the poster.
+      loop.play().catch(() => {});
+    }, LOOP_DELAY_MS);
+  });
+
+  frame.addEventListener("pointerleave", stop);
+  button.addEventListener("click", stop);
 }
